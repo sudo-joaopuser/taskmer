@@ -159,7 +159,8 @@ Only `version`, `name` and `steps` are required.
 | `cwd` | Folder where the steps run. Accepts `~` and variables. Default: the folder of the task |
 | `env` | Variables for the steps. They can use others: `"PATH": "$HOME/bin:$PATH"`. Write `$$` for a plain `$` |
 | `inputs` | Options asked before starting. Each one becomes a variable named after its `id` |
-| `steps` | What runs, in order. If one fails, the task stops |
+| `steps` | What runs, in order. If one fails, the task ends, unless it has `retry` |
+| `retry` | `true` is the same as `retry` in every step |
 | `ui` | The screen, if you want your own. [See below](#designing-the-screen) |
 
 **Inputs** are `text`, `select` (one of `options`) or `toggle` (`true` or `false`).
@@ -174,6 +175,7 @@ Only `version`, `name` and `steps` are required.
 | `progress` | Regular expression that finds the percentage in the output, inside parentheses |
 | `weight` | How much the step counts in the overall progress. Default: 1 |
 | `control` | Gives you the terminal when the step ends: `true`, or a text saying what to do. A step can have only this |
+| `retry` | `true`: if the step fails, the task waits with a terminal, so that you can fix it and run the step again |
 | `cwd`, `env` | Same as above, for this step only |
 
 Good to know:

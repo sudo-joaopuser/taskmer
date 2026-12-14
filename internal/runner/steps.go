@@ -138,7 +138,12 @@ func (x *execution) run(ctx context.Context) store.Status {
 		if picked {
 			x.emit(store.Event{Kind: "pick", Status: store.OK})
 		}
-		paused := picked || (s.Control.On && status == store.OK)
+		text := s.Control.Text
+		retry := status == store.Failed && (s.Retry || x.r.Task.Retry)
+		if retry {
+			text = s.Name + " " + msg + ". Fix it, then press Ctrl+T and run it again."
+		}
+		paused := picked || retry || (s.Control.On && status == store.OK)
 		if s.Run != "" || !paused {
 			x.emit(store.Event{Kind: "step", Step: i, Status: status, Msg: msg})
 		}
@@ -146,7 +151,7 @@ func (x *execution) run(ctx context.Context) store.Status {
 			return status
 		}
 		if paused {
-			choice := x.pause(ctx, i, s)
+			choice := x.pause(ctx, i, s, text)
 			if choice == "" {
 				return store.Canceled
 			}
@@ -227,7 +232,7 @@ func (x *execution) step(ctx, stepCtx context.Context, stop context.CancelFunc, 
 
 // pause gives the terminal to the user and waits until they choose how to go
 // on. It returns OpNext, OpRetry, or nothing if the task was canceled.
-func (x *execution) pause(ctx context.Context, i int, s task.Step) string {
+func (x *execution) pause(ctx context.Context, i int, s task.Step, text string) string {
 	say := func(text string) { fmt.Fprintf(x.log, "\x1b[36m==> %s\x1b[m\r\n", text) }
 	say("The terminal is yours")
 	for {
@@ -244,7 +249,7 @@ func (x *execution) pause(ctx context.Context, i int, s task.Step) string {
 			case <-shellCtx.Done():
 			}
 		}()
-		x.emit(store.Event{Kind: "control", Step: i, Status: store.Running, Msg: s.Control.Text, N: n})
+		x.emit(store.Event{Kind: "control", Step: i, Status: store.Running, Msg: text, N: n})
 		if err := x.shell(shellCtx, s, n); err != nil {
 			say("The terminal did not open: " + err.Error())
 		}
@@ -252,7 +257,7 @@ func (x *execution) pause(ctx context.Context, i int, s task.Step) string {
 
 		c := <-choice
 		for c == "" { // the user closed the terminal, and has to say what now
-			x.emit(store.Event{Kind: "control", Step: i, Status: store.Pending, Msg: s.Control.Text, N: n})
+			x.emit(store.Event{Kind: "control", Step: i, Status: store.Pending, Msg: text, N: n})
 			select {
 			case c = <-x.desk.choice:
 			case <-ctx.Done():
@@ -278,8 +283,9 @@ func (x *execution) shell(ctx context.Context, s task.Step, n int) error {
 	}
 	defer out.Close()
 	cmd, err := x.command(s, "-i")
-	if err != nil {
-		return err
+	if err != nil { // its folder does not exist, which can be what has to be fixed
+		cmd = exec.Command(x.bash, "-i")
+		cmd.Dir, cmd.Env = x.r.Meta.ProjectDir, Environment(x.r, s).List()
 	}
 	cols, rows := x.desk.size()
 	p, err := startProgram(cmd, cols, rows)

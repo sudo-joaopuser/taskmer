@@ -108,7 +108,13 @@ func (m *monitor) controlDialog() *dialog {
 	}
 	options := []option{next, back}
 	if m.task.Steps[c.Step].Run != "" {
-		options = append(options, option{"Run " + name + " again", "Gives the terminal back and repeats " + name + ".", m.order(store.OpRetry)})
+		again := option{"Run " + name + " again", "Gives the terminal back and repeats " + name + ".", m.order(store.OpRetry)}
+		if m.state.Steps[c.Step].Status == store.Failed { // it is what one wants after fixing it
+			next.name += ", without it"
+			options = []option{again, back, next}
+		} else {
+			options = append(options, again)
+		}
 	}
 	options = append(options, option{"Cancel the task", "Stops everything. The next steps do not run.", func() tea.Cmd {
 		if err := m.run.Cancel(); err != nil {

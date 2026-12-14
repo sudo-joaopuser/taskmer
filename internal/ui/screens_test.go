@@ -392,3 +392,18 @@ func TestEditorFindsMistakesInScripts(t *testing.T) {
 	e.check()
 	see("no syntax errors")
 }
+
+func TestFixAndRunAgain(t *testing.T) {
+	d := newDrive(t, `{"name":"Build","retry":true,"run":"cat fixed"},{"name":"End","run":"echo fin"}`)
+	d.until("the terminal", func() bool { return d.m.term != nil })
+	d.sees("Build failed with exit code 1. Fix it")
+	d.types("echo good > fixed; echo saved-$((1+1))")
+	d.sees("saved-2")
+	press(d.m, "ctrl+t")
+	if out := d.screen(); !strings.Contains(out, "1  Run Build again") || !strings.Contains(out, "Continue with End, without it") {
+		t.Fatalf("%s", out)
+	}
+	press(d.m, "enter")
+	d.until("the end", func() bool { return d.m.state.Status == store.OK })
+	d.sees("good")
+}

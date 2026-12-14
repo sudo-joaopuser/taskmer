@@ -24,3 +24,10 @@ func TestControl(t *testing.T) {
 		}
 	}
 }
+
+func TestRetryIsTrueOrFalse(t *testing.T) {
+	_, err := Parse([]byte(`{"version":1,"name":"x","retry":"yes","steps":[{"name":"a","run":"b","retry":1}]}`))
+	if err == nil || !strings.Contains(err.Error(), "retry must be true or false") || !strings.Contains(err.Error(), "steps[0].retry must be true or false") {
+		t.Error(err)
+	}
+}

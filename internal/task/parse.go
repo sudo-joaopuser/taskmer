@@ -299,6 +299,10 @@ func (c *checker) shape(n *node, t reflect.Type, path string) {
 		if _, ok := n.value.(string); !ok {
 			c.add(n, "%s must be text in quotes", label(path))
 		}
+	case reflect.Bool:
+		if _, ok := n.value.(bool); !ok {
+			c.add(n, "%s must be true or false", label(path))
+		}
 	case reflect.Int, reflect.Float64:
 		num, ok := n.value.(json.Number)
 		if ok && t.Kind() == reflect.Int {

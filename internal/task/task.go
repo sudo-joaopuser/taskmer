@@ -18,6 +18,7 @@ type Task struct {
 	Name        string            `json:"name"`
 	Description string            `json:"description"`
 	Cwd         string            `json:"cwd"`
+	Retry       bool              `json:"retry"` // Step.Retry for every step
 	Env         map[string]string `json:"env"`
 	Inputs      []Input           `json:"inputs"`
 	Steps       []Step            `json:"steps"`
@@ -39,6 +40,7 @@ type Step struct {
 	About    string            `json:"description"`
 	Run      string            `json:"run"`
 	Control  Control           `json:"control"`
+	Retry    bool              `json:"retry"` // when it fails, let the user fix it and try again
 	Cwd      string            `json:"cwd"`
 	Env      map[string]string `json:"env"`
 	When     string            `json:"when"`

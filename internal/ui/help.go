@@ -73,6 +73,10 @@ TASK-INIT.JSON
                          a text saying what to do: "Apply your patches"
                          A step can have only control, without run
 
+            retry        true: if it fails, the task stops and gives you the
+                         terminal, to fix it and run it again. At the top of
+                         the file, it is for every step
+
 PICK CONTROL
   While a task runs, T lets you take the terminal:
   Go to the terminal of the step

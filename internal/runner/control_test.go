@@ -200,3 +200,36 @@ func TestStopRightAtTheStart(t *testing.T) {
 		}
 	}
 }
+
+func TestRetryAfterFixing(t *testing.T) {
+	f := setup(t)
+	p := f.project("demo", `"steps":[{"name":"Build","retry":true,"run":"cat fixed"},{"name":"End","run":"echo fin"}]`)
+	r := f.start(p, nil)
+	c := f.controls(r)
+	for range 2 { // it can fail more than once
+		st := f.until(r, "terminal", shellOpen)
+		if st.Steps[0].Status != store.Failed || !strings.Contains(st.Control.Text, "Build failed with exit code 1. Fix it") || !st.NeedsUser() {
+			t.Fatalf("%+v", st)
+		}
+		_ = c.Send(store.Command{Op: store.OpRetry})
+		f.until(r, "the step again", func(st store.State) bool { return st.Control == nil || st.Control.Session > 1 })
+	}
+	f.until(r, "third terminal", func(st store.State) bool { return shellOpen(st) && st.Control.Session == 3 })
+	_ = c.Send(typed("echo good > fixed; exit\r"))
+	f.until(r, "closed terminal", func(st store.State) bool { return st.Control != nil && !st.Control.Shell })
+	_ = c.Send(store.Command{Op: store.OpRetry})
+	st, log := f.finish(r)
+	if st.Status != store.OK || st.Steps[0].Status != store.OK || !strings.Contains(log, "good") || !strings.Contains(log, "fin") {
+		t.Fatalf("%+v\n%s", st, log)
+	}
+}
+
+func TestRetryForTheWholeTask(t *testing.T) {
+	f := setup(t)
+	r := f.start(f.project("demo", `"retry":true,"steps":[{"name":"a","cwd":"/does/not/exist","run":"true"}]`), nil)
+	f.until(r, "terminal", shellOpen) // in the folder of the task, since its own does not exist
+	_ = r.Cancel()
+	if st, _ := f.finish(r); st.Status != store.Canceled {
+		t.Fatalf("%+v", st)
+	}
+}
