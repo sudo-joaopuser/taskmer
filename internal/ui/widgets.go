@@ -147,7 +147,7 @@ func (m *monitor) timeline(w, h int) []string {
 		}
 		if state.Status == store.Running && st.Control == nil {
 			pct := state.Pct
-			if st.Waiting != "" {
+			if st.Waiting != "" || st.Ask != nil {
 				pct = max(pct, 0)
 			}
 			lines = append(lines, "  "+t.track(w-2, pct, markColor, m.now()))
@@ -172,6 +172,8 @@ func (m *monitor) explain() (say, color string) {
 			say = "The terminal is yours."
 		}
 		return say, "warn"
+	case st.Ask != nil:
+		return "Waiting for your choice. Press enter to answer.", "warn"
 	case st.Waiting == "password" && m.term != nil:
 		return "Asking for a password.", "warn"
 	case st.Waiting != "" && m.term != nil:

@@ -454,6 +454,9 @@ func (c *checker) rules(root *node, t *Task) {
 		if strings.TrimSpace(s.Run) == "" && !s.Control.On {
 			c.add(at(n, "run"), "%s.run is required", path)
 		}
+		if s.Ask != nil {
+			c.ask(n.get("ask"), path+".ask", s, inputs)
+		}
 		if n.get("weight") != nil && s.Weight <= 0 {
 			c.add(at(n, "weight"), "%s.weight must be greater than 0", path)
 		}
@@ -480,6 +483,42 @@ func (c *checker) rules(root *node, t *Task) {
 		}
 		if t.UI.Layout != nil {
 			c.layout(ui.get("layout"), *t.UI.Layout, "ui.layout")
+		}
+	}
+}
+
+func (c *checker) ask(n *node, path string, s Step, inputs map[string]Input) {
+	if strings.TrimSpace(s.Run) == "" {
+		c.add(n, "%s needs a run, which gets the answer", path)
+	}
+	at := func(key string) *node {
+		if f := n.get(key); f != nil {
+			return f
+		}
+		return n
+	}
+	id := s.Ask.ID
+	_, isInput := inputs[id]
+	switch {
+	case !envName.MatchString(id):
+		c.add(at("id"), "%s.id is required and can only have letters, numbers and _", path)
+	case strings.HasPrefix(id, "TASKMER_"):
+		c.add(at("id"), "%s.id cannot start with TASKMER_", path)
+	case isInput:
+		c.add(at("id"), "%s.id %q is already used by an input", path, id)
+	}
+	if strings.TrimSpace(s.Ask.Text) == "" {
+		c.add(at("text"), "%s.text is required, it is the question", path)
+	}
+	if len(s.Ask.Options) < 2 {
+		c.add(at("options"), "%s.options needs at least two answers", path)
+	}
+	for i, o := range s.Ask.Options {
+		switch {
+		case strings.TrimSpace(o) == "" || strings.ContainsRune(o, 0):
+			c.add(at("options"), "%s.options[%d] is empty or has an invalid character", path, i)
+		case slices.Contains(s.Ask.Options[:i], o):
+			c.add(at("options"), "%s.options[%d] is repeated", path, i)
 		}
 	}
 }

@@ -175,8 +175,27 @@ Only `version`, `name` and `steps` are required.
 | `progress` | Regular expression that finds the percentage in the output, inside parentheses |
 | `weight` | How much the step counts in the overall progress. Default: 1 |
 | `control` | Gives you the terminal when the step ends: `true`, or a text saying what to do. A step can have only this |
+| `ask` | A question with a menu, shown before the step runs. [See below](#asking-before-a-step) |
 | `retry` | `true`: if the step fails, the task waits with a terminal, so that you can fix it and run the step again |
 | `cwd`, `env` | Same as above, for this step only |
+
+### Asking before a step
+
+```json
+{
+  "name": "Build",
+  "ask": {
+    "id": "MODE",
+    "text": "Clean before building?",
+    "warning": "A clean build takes much longer.",
+    "options": ["Just build", "Clean and build"]
+  },
+  "run": "./build.sh \"$MODE\""
+}
+```
+
+The task waits for the choice, and the step gets the chosen option in `$MODE`. `warning` is optional. If the step runs again,
+it asks again. For what can be decided before starting, use `inputs`.
 
 Good to know:
 

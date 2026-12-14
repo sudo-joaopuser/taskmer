@@ -50,6 +50,7 @@ type monitor struct {
 	sessions map[int]bool // terminal sessions that were already shown
 	asked    int          // the session whose end was already talked about
 	asking   string       // what the step asked for and was already shown
+	question int          // the last question that was already shown
 	auto     bool         // the terminal opened by itself, because of that
 	autoSide bool         // it took the place of the terminal of the user
 	guard    time.Time    // until then, the keys were meant for the other terminal
@@ -182,8 +183,18 @@ func (m *monitor) sync() tea.Cmd {
 		return nil
 	}
 	m.syncAsking()
+	q := m.state.Ask
+	if d := m.dialog; d != nil && d.ask > 0 && (q == nil || q.N != d.ask) {
+		m.dialog = nil // answered from another screen
+	}
 	switch {
 	case m.sideOn: // do not take the screen from someone who is typing
+	case q != nil && q.N != m.question:
+		if m.question = q.N; m.dialog != nil {
+			// What was being chosen in the other one is not the answer.
+			m.guard = time.Now().Add(guardTime)
+		}
+		m.dialog = m.askDialog()
 	case c != nil && c.Shell && !m.sessions[c.Session]:
 		m.dialog = nil
 		m.enterShell()
@@ -237,7 +248,7 @@ func (m *monitor) syncAsking() {
 func (m *monitor) syncLive() {
 	i := m.state.Current
 	want := m.logs.live && m.term == nil && m.logW > 0 && m.state.Status == store.Running &&
-		m.state.Control == nil && m.state.Steps[i].Status == store.Running
+		m.state.Control == nil && m.state.Ask == nil && m.state.Steps[i].Status == store.Running
 	if t := m.live; t != nil && (!want || t.step != i) {
 		m.closeLive()
 	}
@@ -320,7 +331,7 @@ func (m *monitor) enterShell() tea.Cmd {
 
 // typeInStep sends the keys to the running step.
 func (m *monitor) typeInStep() tea.Cmd {
-	if i := m.state.Current; m.state.Steps[i].Status == store.Running && m.state.Control == nil {
+	if i := m.state.Current; m.state.Steps[i].Status == store.Running && m.state.Control == nil && m.state.Ask == nil {
 		if _, h := m.termSize(); m.logs.live {
 			m.enter(0, i, m.run.LogPath(), m.follower.LogPos(), m.seed(h))
 		} else {
@@ -408,6 +419,7 @@ func (m *monitor) update(msg tea.Msg) tea.Cmd {
 	case tea.KeyPressMsg:
 		k := msg.String()
 		switch {
+		case m.dialog != nil && m.dialog.ask > 0 && time.Now().Before(m.guard):
 		case m.dialog != nil:
 			chosen, over := m.dialog.key(k)
 			if over {
@@ -457,6 +469,8 @@ func (m *monitor) key(k string) tea.Cmd {
 		case !active:
 		case m.state.Control != nil:
 			m.dialog = m.controlDialog()
+		case m.state.Ask != nil:
+			m.dialog = m.askDialog()
 		case m.state.Waiting != "":
 			return m.typeInStep()
 		}
@@ -496,6 +510,9 @@ func (m *monitor) key(k string) tea.Cmd {
 func (m *monitor) askControl() *dialog {
 	if m.state.Control != nil {
 		return m.controlDialog()
+	}
+	if m.state.Ask != nil {
+		return m.askDialog()
 	}
 	return m.pickDialog()
 }
@@ -594,6 +611,8 @@ func (m *monitor) footer() string {
 	switch {
 	case m.state.Control != nil:
 		keys = t.keys("enter", "how to go on", "q", "leave, it waits for you")
+	case m.state.Ask != nil:
+		keys = t.keys("enter", "answer", "c", "cancel", "q", "leave, it waits for you")
 	case m.state.Waiting != "":
 		keys = t.keys("enter", "answer", "t", "control", "c", "cancel", "q", "leave")
 	}

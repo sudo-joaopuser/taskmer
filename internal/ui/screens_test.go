@@ -2,6 +2,7 @@ package ui
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -406,4 +407,42 @@ func TestFixAndRunAgain(t *testing.T) {
 	press(d.m, "enter")
 	d.until("the end", func() bool { return d.m.state.Status == store.OK })
 	d.sees("good")
+}
+
+func TestAnswerAQuestion(t *testing.T) {
+	d := newDrive(t, `{"name":"Build","run":"echo \"mode=$MODE\"","ask":{"id":"MODE","text":"Clean before building?","warning":"It takes longer","options":["Just build","Clean and build"]}}`)
+	d.sees("Clean before building?")
+	if out := d.screen(); !strings.Contains(out, "It takes longer") || !strings.Contains(out, "1  Just build") || !strings.Contains(out, "2  Clean and build") {
+		t.Fatalf("%s", out)
+	}
+	press(d.m, "esc") // later
+	for range 20 {
+		d.m.update(logTickMsg{d.m})
+		time.Sleep(10 * time.Millisecond)
+	}
+	if out := d.screen(); d.m.dialog != nil || !strings.Contains(out, "Waiting for your choice") {
+		t.Fatalf("%s", out)
+	}
+	press(d.m, "enter")
+	press(d.m, "down")
+	press(d.m, "enter")
+	d.until("the end", func() bool { return d.m.state.Status == store.OK })
+	d.sees("mode=Clean and build")
+}
+
+func TestQuestionDoesNotTakeAnotherChoice(t *testing.T) {
+	d := newDrive(t, `{"name":"Wait","run":"until [ -f go ]; do sleep 0.05; done"},{"name":"Build","run":"echo \"mode=$MODE\"","ask":{"id":"MODE","text":"Clean?","options":["Just build","Clean"]}}`)
+	press(d.m, "t")
+	if err := os.WriteFile(filepath.Join(d.m.run.Meta.ProjectDir, "go"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d.sees("Clean?")
+	press(d.m, "enter") // it was for the menu that was open before
+	if d.m.dialog == nil {
+		t.Fatal("it was taken as the answer")
+	}
+	time.Sleep(guardTime)
+	press(d.m, "enter")
+	d.until("the end", func() bool { return d.m.state.Status == store.OK })
+	d.sees("mode=Just build")
 }

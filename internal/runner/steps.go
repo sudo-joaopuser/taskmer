@@ -7,14 +7,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
 
 	"github.com/sudo-joaopuser/taskmer/internal/store"
 	"github.com/sudo-joaopuser/taskmer/internal/task"
+	"github.com/sudo-joaopuser/taskmer/internal/text"
 )
 
 // desk is where the orders of the user meet what is running.
@@ -26,6 +29,7 @@ type desk struct {
 	cols   int                // the size of the user's window, once known
 	rows   int
 	choice chan string // how to go on from a pause
+	answer chan store.Command
 }
 
 func (d *desk) set(p *program, stop context.CancelFunc) {
@@ -70,6 +74,12 @@ func (x *execution) obey(c store.Command) {
 		select {
 		case d.choice <- c.Op:
 		case <-time.After(100 * time.Millisecond): // nothing is paused
+		}
+		return
+	case store.OpAnswer:
+		select {
+		case d.answer <- c:
+		case <-time.After(100 * time.Millisecond): // nothing was asked
 		}
 		return
 	}
@@ -126,7 +136,10 @@ func (x *execution) run(ctx context.Context) store.Status {
 		fmt.Fprintf(x.log, "\x1b[1m==> %s\x1b[m\r\n", s.Name)
 		x.emit(store.Event{Kind: "step", Step: i, Status: store.Running, Pos: pos})
 		status, msg := store.OK, ""
-		if s.Run != "" {
+		if s.Ask != nil {
+			status, msg = x.ask(ctx, stepCtx, i, &s)
+		}
+		if s.Run != "" && status == store.OK {
 			status, msg = x.step(ctx, stepCtx, stop, i, s)
 			x.desk.set(nil, nil) // also when the command did not even start
 		}
@@ -138,10 +151,10 @@ func (x *execution) run(ctx context.Context) store.Status {
 		if picked {
 			x.emit(store.Event{Kind: "pick", Status: store.OK})
 		}
-		text := s.Control.Text
+		todo := s.Control.Text
 		retry := status == store.Failed && (s.Retry || x.r.Task.Retry)
 		if retry {
-			text = s.Name + " " + msg + ". Fix it, then press Ctrl+T and run it again."
+			todo = s.Name + " " + msg + ". Fix it, then press Ctrl+T and run it again."
 		}
 		paused := picked || retry || (s.Control.On && status == store.OK)
 		if s.Run != "" || !paused {
@@ -151,7 +164,7 @@ func (x *execution) run(ctx context.Context) store.Status {
 			return status
 		}
 		if paused {
-			choice := x.pause(ctx, i, s, text)
+			choice := x.pause(ctx, i, s, todo)
 			if choice == "" {
 				return store.Canceled
 			}
@@ -230,10 +243,39 @@ func (x *execution) step(ctx, stepCtx context.Context, stop context.CancelFunc, 
 	return store.Failed, p.err.Error()
 }
 
+// ask waits until the user answers the question of the step, and leaves the
+// answer in its variables.
+func (x *execution) ask(ctx, stepCtx context.Context, i int, s *task.Step) (store.Status, string) {
+	x.questions++
+	n := x.questions
+	x.emit(store.Event{Kind: "ask", Step: i, Status: store.Pending, N: n})
+	for {
+		select {
+		case c := <-x.desk.answer:
+			if c.Q != n || c.N < 0 || c.N >= len(s.Ask.Options) {
+				continue // from a screen that was showing another question
+			}
+			answer := s.Ask.Options[c.N]
+			fmt.Fprintf(x.log, "\x1b[36m==> %s %s\x1b[m\r\n", text.Line(s.Ask.Text), text.Line(answer))
+			x.emit(store.Event{Kind: "ask", Step: i, Status: store.OK, N: n})
+			env := map[string]string{}
+			maps.Copy(env, s.Env)
+			env[s.Ask.ID] = strings.ReplaceAll(answer, "$", "$$")
+			s.Env = env
+			return store.OK, ""
+		case <-stepCtx.Done():
+			if ctx.Err() != nil {
+				return store.Canceled, "canceled"
+			}
+			return store.Stopped, "stopped by you"
+		}
+	}
+}
+
 // pause gives the terminal to the user and waits until they choose how to go
 // on. It returns OpNext, OpRetry, or nothing if the task was canceled.
-func (x *execution) pause(ctx context.Context, i int, s task.Step, text string) string {
-	say := func(text string) { fmt.Fprintf(x.log, "\x1b[36m==> %s\x1b[m\r\n", text) }
+func (x *execution) pause(ctx context.Context, i int, s task.Step, todo string) string {
+	say := func(what string) { fmt.Fprintf(x.log, "\x1b[36m==> %s\x1b[m\r\n", what) }
 	say("The terminal is yours")
 	for {
 		x.sessions++
@@ -249,7 +291,7 @@ func (x *execution) pause(ctx context.Context, i int, s task.Step, text string) 
 			case <-shellCtx.Done():
 			}
 		}()
-		x.emit(store.Event{Kind: "control", Step: i, Status: store.Running, Msg: text, N: n})
+		x.emit(store.Event{Kind: "control", Step: i, Status: store.Running, Msg: todo, N: n})
 		if err := x.shell(shellCtx, s, n); err != nil {
 			say("The terminal did not open: " + err.Error())
 		}
@@ -257,7 +299,7 @@ func (x *execution) pause(ctx context.Context, i int, s task.Step, text string) 
 
 		c := <-choice
 		for c == "" { // the user closed the terminal, and has to say what now
-			x.emit(store.Event{Kind: "control", Step: i, Status: store.Pending, Msg: text, N: n})
+			x.emit(store.Event{Kind: "control", Step: i, Status: store.Pending, Msg: todo, N: n})
 			select {
 			case c = <-x.desk.choice:
 			case <-ctx.Done():

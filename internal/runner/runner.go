@@ -105,7 +105,8 @@ type execution struct {
 	orders *os.File
 	desk   desk
 
-	sessions int // terminals opened so far
+	sessions  int // terminals opened so far
+	questions int // questions asked so far
 }
 
 func newExecution(r *store.Run) (*execution, error) {
@@ -126,7 +127,7 @@ func newExecution(r *store.Run) (*execution, error) {
 		x.log.Close()
 		return nil, err
 	}
-	x.desk.choice = make(chan string)
+	x.desk.choice, x.desk.answer = make(chan string), make(chan store.Command)
 	go x.listen()
 	return x, nil
 }

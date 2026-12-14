@@ -31,3 +31,24 @@ func TestRetryIsTrueOrFalse(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestAskIsChecked(t *testing.T) {
+	_, err := Parse([]byte(`{"version":1,"name":"x","inputs":[{"id":"IN","type":"text"}],"steps":[
+	  {"name":"a","run":"b","ask":{"id":"IN","options":["x","x"]}},
+	  {"name":"b","control":true,"ask":{"id":"1","text":"?","options":["x"]}},
+	  {"name":"c","run":"b","ask":{"id":"OK","text":"?","option":["x","y"]}}]}`))
+	if err == nil || !strings.Contains(err.Error(), "did you mean \"options\"?") {
+		t.Fatal(err)
+	}
+	_, err = Parse([]byte(`{"version":1,"name":"x","inputs":[{"id":"IN","type":"text"}],"steps":[
+	  {"name":"a","run":"b","ask":{"id":"IN","options":["x","x"]}},
+	  {"name":"b","control":true,"ask":{"id":"1","text":"?","options":["x"]}}]}`))
+	for _, want := range []string{"already used by an input", "steps[0].ask.text is required", "options[1] is repeated", "steps[1].ask needs a run", "steps[1].ask.id is required", "at least two answers"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("no %q in: %v", want, err)
+		}
+	}
+	if _, err = Parse([]byte(`{"version":1,"name":"x","steps":[{"name":"a","run":"b","ask":{"id":"OK","text":"?","options":["x","y"]}}]}`)); err != nil {
+		t.Error(err)
+	}
+}

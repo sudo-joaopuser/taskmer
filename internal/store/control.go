@@ -20,6 +20,8 @@ type Command struct {
 	Data []byte `json:"data,omitempty"` // OpKeys
 	W    int    `json:"w,omitempty"`    // OpResize
 	H    int    `json:"h,omitempty"`
+	Q    int    `json:"q,omitempty"` // OpAnswer: the question, as in Question.N
+	N    int    `json:"n,omitempty"` // OpAnswer: the option, from 0
 }
 
 // The orders a runner understands.
@@ -32,6 +34,7 @@ const (
 	OpShell    = "shell"  // open the terminal again
 	OpNext     = "next"   // give the terminal back and go on
 	OpRetry    = "retry"  // give the terminal back and repeat the step
+	OpAnswer   = "answer" // choose an answer of the question of the step
 )
 
 // maxKeys keeps each order small enough to be written in one piece.
@@ -81,13 +84,16 @@ func (c *Controls) Send(cmd Command) error {
 func (c *Controls) Close() { _ = c.f.Close() }
 
 // Order sends a single order to a run.
-func (r *Run) Order(op string) error {
+func (r *Run) Order(op string) error { return r.Send(Command{Op: op}) }
+
+// Send delivers a single command to a run.
+func (r *Run) Send(cmd Command) error {
 	c, err := r.Controls()
 	if err != nil {
 		return err
 	}
 	defer c.Close()
-	return c.Send(Command{Op: op})
+	return c.Send(cmd)
 }
 
 // Orders opens the runner's side. It is opened for writing too, so that it

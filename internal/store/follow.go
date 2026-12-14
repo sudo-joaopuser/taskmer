@@ -34,14 +34,14 @@ func (s Status) Over() bool { return s != Pending && s != Running }
 // Event is one line of events.jsonl.
 type Event struct {
 	Time   int64  `json:"t"` // milliseconds
-	Kind   string `json:"e"` // start, step, progress, input, pick, control or end
+	Kind   string `json:"e"` // start, step, progress, input, ask, pick, control or end
 	PID    int    `json:"pid,omitempty"`
 	Step   int    `json:"i"`
 	Status Status `json:"status,omitempty"`
 	Pct    int    `json:"pct,omitempty"`
 	Msg    string `json:"msg,omitempty"`
 	Pos    int64  `json:"pos,omitempty"` // where the step starts in the log
-	N      int    `json:"n,omitempty"`   // number of the terminal session
+	N      int    `json:"n,omitempty"`   // number of the terminal session or of the question
 }
 
 // StepState is how one step is going.
@@ -61,6 +61,12 @@ type Control struct {
 	Session int    // its number, for ShellFile
 }
 
+// Question is what a step asks before it runs.
+type Question struct {
+	Step int
+	N    int // its number, as the same step can ask again
+}
+
 // ShellFile is where a terminal session is shown from. It is kept apart from
 // the log of the task.
 func (r *Run) ShellFile(session int) string {
@@ -76,15 +82,16 @@ type State struct {
 	PID        int
 	Start, End time.Time
 	Steps      []StepState
-	Current    int      // the running step, or the last one that ran
-	Waiting    string   // "password" or "input" when the step waits for the user
-	Picked     bool     // the user gets the terminal when the step ends
-	Control    *Control // not nil while the user has the terminal
+	Current    int       // the running step, or the last one that ran
+	Waiting    string    // "password" or "input" when the step waits for the user
+	Ask        *Question // not nil while the step waits for a choice
+	Picked     bool      // the user gets the terminal when the step ends
+	Control    *Control  // not nil while the user has the terminal
 }
 
 // NeedsUser reports whether the run is stopped until someone does something.
 func (s State) NeedsUser() bool {
-	return s.Status == Running && (s.Waiting != "" || s.Control != nil)
+	return s.Status == Running && (s.Waiting != "" || s.Ask != nil || s.Control != nil)
 }
 
 // Label is the status in words.
@@ -194,7 +201,7 @@ func (f *Follower) State() State {
 	}
 	if !alive && f.state.Status == Running {
 		f.state.Status, f.state.End = Interrupted, f.lastActivity()
-		f.state.Waiting, f.state.Picked, f.state.Control = "", false, nil
+		f.state.Waiting, f.state.Ask, f.state.Picked, f.state.Control = "", nil, false, nil
 		if st := &f.state.Steps[f.state.Current]; st.Status == Running {
 			st.Status, st.End = Interrupted, f.state.End
 		}
@@ -225,9 +232,14 @@ func (f *Follower) apply(e Event) {
 		f.state.Status, f.state.PID, f.state.Start = Running, e.PID, at
 	case "end":
 		f.state.Status, f.state.End = e.Status, at
-		f.state.Waiting, f.state.Picked, f.state.Control = "", false, nil
+		f.state.Waiting, f.state.Ask, f.state.Picked, f.state.Control = "", nil, false, nil
 	case "input":
 		f.state.Waiting = e.Msg
+	case "ask":
+		f.state.Ask = nil
+		if e.Status == Pending && e.Step >= 0 && e.Step < len(f.state.Steps) {
+			f.state.Ask = &Question{Step: e.Step, N: e.N}
+		}
 	case "pick":
 		f.state.Picked = e.Status == Pending
 	case "control":
@@ -246,7 +258,7 @@ func (f *Follower) apply(e Event) {
 			return
 		}
 		st.Status, st.Msg = e.Status, e.Msg
-		f.state.Waiting = ""
+		f.state.Waiting, f.state.Ask = "", nil
 		switch e.Status {
 		case Running:
 			st.Start, f.state.Current = at, e.Step

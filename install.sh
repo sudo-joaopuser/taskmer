@@ -3,7 +3,7 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/sudo-joaopuser/taskmer/main/install.sh | bash
 #
-# TASKMER_VERSION=v0.9.2       installs a given version instead of the latest
+# TASKMER_VERSION=v0.9.3       installs a given version instead of the latest
 # TASKMER_INSTALL_DIR=/path    installs somewhere else than ~/.local/bin
 set -euo pipefail
 

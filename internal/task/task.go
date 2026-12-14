@@ -39,6 +39,7 @@ type Step struct {
 	Name     string            `json:"name"`
 	About    string            `json:"description"`
 	Run      string            `json:"run"`
+	Ask      *Ask              `json:"ask"` // a question to answer before it runs
 	Control  Control           `json:"control"`
 	Retry    bool              `json:"retry"` // when it fails, let the user fix it and try again
 	Cwd      string            `json:"cwd"`
@@ -46,6 +47,15 @@ type Step struct {
 	When     string            `json:"when"`
 	Weight   float64           `json:"weight"`
 	Progress string            `json:"progress"`
+}
+
+// Ask is a question with a few answers to choose from. The step gets the chosen
+// one in the variable ID.
+type Ask struct {
+	ID      string   `json:"id"`
+	Text    string   `json:"text"`
+	Warning string   `json:"warning"`
+	Options []string `json:"options"`
 }
 
 // Control hands the terminal to the user after a step. In the file it is true,

@@ -13,8 +13,10 @@ import (
 type dialog struct {
 	title   string
 	text    string
+	warning string
 	options []option
 	list    list
+	ask     int  // the question it shows, or 0
 	pick    bool // it is about the step below, and follows the task
 	step    int
 }
@@ -54,10 +56,16 @@ func (d *dialog) view(w, h int) []string {
 		}
 		lines = append(lines, "")
 	}
+	if d.warning != "" {
+		for _, l := range wrap(d.warning, bw-4) {
+			lines = append(lines, base.paint("warn", l))
+		}
+		lines = append(lines, "")
+	}
 	for i, o := range d.options {
 		on := i == d.list.at
 		lines = append(lines, row(fmt.Sprintf("%d  %s", i+1, o.name), on))
-		if on {
+		if on && o.about != "" {
 			for _, l := range wrap(o.about, bw-9) {
 				lines = append(lines, "     "+base.paint("pending", l))
 			}
@@ -127,6 +135,27 @@ func (m *monitor) controlDialog() *dialog {
 		msg = "Did you finish what you had to do?"
 	}
 	return newDialog("The terminal is yours", msg, options)
+}
+
+// askDialog shows the question of the step.
+func (m *monitor) askDialog() *dialog {
+	q := *m.state.Ask
+	s := m.task.Steps[q.Step]
+	if s.Ask == nil {
+		return nil
+	}
+	var options []option
+	for i, o := range s.Ask.Options {
+		options = append(options, option{text.Line(o), "", func() tea.Cmd {
+			if err := m.run.Send(store.Command{Op: store.OpAnswer, Q: q.N, N: i}); err != nil {
+				m.notice = err.Error()
+			}
+			return nil
+		}})
+	}
+	d := newDialog(text.Line(s.Name), text.Line(s.Ask.Text), options)
+	d.warning, d.ask = text.Line(s.Ask.Warning), q.N
+	return d
 }
 
 // order returns an action that sends an order to the runner.

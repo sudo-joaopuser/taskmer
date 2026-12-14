@@ -72,7 +72,12 @@ TASK-INIT.JSON
             control      gives you the terminal when the step ends: true, or
                          a text saying what to do: "Apply your patches"
                          A step can have only control, without run
-
+            ask          a question with a menu, before the step runs. It gets
+                         the chosen option in the variable, here $MODE:
+                         { "id": "MODE", "text": "Clean before building?",
+                           "warning": "It takes longer",
+                           "options": ["Just build", "Clean and build"] }
+                         It asks again each time the step runs
             retry        true: if it fails, the task stops and gives you the
                          terminal, to fix it and run it again. At the top of
                          the file, it is for every step

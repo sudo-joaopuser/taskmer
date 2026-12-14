@@ -233,3 +233,42 @@ func TestRetryForTheWholeTask(t *testing.T) {
 		t.Fatalf("%+v", st)
 	}
 }
+
+func TestAskBeforeAStep(t *testing.T) {
+	f := setup(t)
+	p := f.project("demo", `"steps":[{"name":"Build","retry":true,"env":{"X":"kept"},"ask":{"id":"MODE","text":"Clean?","options":["No","Yes, $5"]},
+	  "run":"echo \"mode=$MODE x=$X\"; [ \"$MODE\" != No ]"},{"name":"End","run":"echo \"later=[$MODE]\""}]`)
+	r := f.start(p, nil)
+	c := f.controls(r)
+	asked := func(n int) func(store.State) bool {
+		return func(st store.State) bool { return st.Ask != nil && st.Ask.N == n }
+	}
+	st := f.until(r, "question", asked(1))
+	if !st.NeedsUser() || st.Steps[0].Status != store.Running || st.Ask.Step != 0 {
+		t.Fatalf("%+v", st)
+	}
+	_ = c.Send(store.Command{Op: store.OpAnswer, Q: 7, N: 1}) // another question
+	_ = c.Send(store.Command{Op: store.OpAnswer, Q: 1, N: 2}) // no such option
+	_ = c.Send(store.Command{Op: store.OpAnswer, Q: 1, N: 0})
+	st = f.until(r, "terminal", shellOpen) // it failed
+	if st.Ask != nil {
+		t.Fatalf("%+v", st)
+	}
+	_ = c.Send(store.Command{Op: store.OpRetry})
+	f.until(r, "the question again", asked(2))
+	_ = c.Send(store.Command{Op: store.OpAnswer, Q: 2, N: 1})
+	st, log := f.finish(r)
+	if st.Status != store.OK || !strings.Contains(log, "mode=No x=kept") || !strings.Contains(log, "mode=Yes, $5 x=kept") || !strings.Contains(log, "later=[]") {
+		t.Fatalf("%+v\n%s", st, log)
+	}
+}
+
+func TestCancelAQuestion(t *testing.T) {
+	f := setup(t)
+	r := f.start(f.project("demo", `"steps":[{"name":"a","run":"echo ran","ask":{"id":"A","text":"Sure?","options":["No","Yes"]}}]`), nil)
+	f.until(r, "question", func(st store.State) bool { return st.Ask != nil })
+	_ = r.Cancel()
+	if st, log := f.finish(r); st.Status != store.Canceled || st.Ask != nil || strings.Contains(log, "ran") {
+		t.Fatalf("%+v\n%s", st, log)
+	}
+}

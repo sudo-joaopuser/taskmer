@@ -143,6 +143,12 @@ func Review(t *task.Task) []Line {
 			say("    in %s", text.Line(s.Cwd))
 		}
 		env("    ", s.Env)
+		if s.Ask != nil {
+			say("    asks first: %s", text.Line(s.Ask.Text))
+			for _, o := range s.Ask.Options {
+				say("      %s=%s", s.Ask.ID, text.Line(o))
+			}
+		}
 		if s.Run != "" {
 			code("    ", s.Run)
 		}
