@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "name": "backup",
+  "description": "Compresses a folder and checks the file",
+  "inputs": [
+    { "id": "SOURCE", "label": "Folder to back up", "type": "text", "default": "Documents" },
+    { "id": "CHECK", "label": "Check the file afterwards", "type": "toggle", "default": true }
+  ],
+  "cwd": "~",
+  "steps": [
+    { "name": "Prepare", "run": "mkdir -p backups && du -sh -- \"$SOURCE\"" },
+    { "name": "Compress", "run": "tar -czvf \"backups/backup-$(date +%Y%m%d-%H%M%S).tar.gz\" -- \"$SOURCE\"", "weight": 5 },
+    { "name": "Check", "run": "tar -tzf \"$(ls -t backups/backup-*.tar.gz | head -n 1)\" > /dev/null && echo OK", "when": "CHECK" }
+  ],
+  "ui": {
+    "layout": {
+      "rows": [
+        { "widget": "steps", "height": 3 },
+        { "widget": "logs", "title": "Files" },
+        {
+          "height": 6,
+          "columns": [
+            { "widget": "disk", "title": "Disk", "path": "/" },
+            { "widget": "command", "title": "Last backups", "command": "ls -1t backups | head -n 4", "interval": 3 }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "deploy-website",
+  "description": "Tests, builds and publishes a website. Everything is pretend, so it is safe to run",
+  "inputs": [
+    { "id": "TARGET", "label": "Deploy to", "type": "select", "options": ["staging", "production"], "default": "staging" },
+    { "id": "BACKUP", "label": "Back up first", "type": "toggle", "default": true }
+  ],
+  "steps": [
+    {
+      "name": "Test",
+      "description": "Nothing goes out if a test fails",
+      "run": "t=(login logout signup cart checkout search profile settings); for i in $(seq 1 42); do printf '[%3d%%] \\e[32mok\\e[0m   %s, case %d\\n' $((i * 100 / 42)) \"${t[i % 8]}\" $i; sleep 0.07; done; echo '42 tests passed'",
+      "progress": "\\[\\s*(\\d+)%"
+    },
+    {
+      "name": "Build",
+      "description": "Bundles pages, styles and images",
+      "run": "k=(pages/post assets/style images/photo scripts/chunk); for i in $(seq 1 180); do printf '[%3d%%] \\e[34mbuild\\e[0m %s-%d\\n' $((i * 100 / 180)) \"${k[i % 4]}\" $i; sleep 0.04; done; mkdir -p dist; printf 'Target    %s\\nFiles     180\\nSize      2.4 MB, 12%% smaller than the last one\\nWarnings  none\\n' \"$TARGET\" > dist/report.txt",
+      "weight": 3,
+      "progress": "\\[\\s*(\\d+)%"
+    },
+    {
+      "name": "Backup",
+      "description": "Keeps a way back",
+      "run": "for t in users posts comments orders; do echo \"Saving $t\"; sleep 0.3; done; echo 'Backup ready'",
+      "when": "BACKUP"
+    },
+    {
+      "name": "Review",
+      "description": "Your turn, only for production",
+      "control": "The build is ready. Check dist/report.txt, then go on.",
+      "when": "TARGET=production"
+    },
+    {
+      "name": "Upload",
+      "description": "Sends the site to the server",
+      "run": "read -rsp \"deploy@$TARGET.example.com's password (pretend, type anything): \" p; echo; for p in $(seq 4 4 100); do printf 'Uploading %3d%%\\n' $p; sleep 0.08; done",
+      "weight": 2,
+      "progress": "(\\d+)%"
+    },
+    {
+      "name": "Health check",
+      "description": "Makes sure that it is up",
+      "run": "for p in / /blog /cart; do sleep 0.3; printf '\\e[32m200 OK\\e[0m  https://%s.example.com%s\\n' \"$TARGET\" \"$p\"; done; echo 'The site is live'"
+    }
+  ]
+}

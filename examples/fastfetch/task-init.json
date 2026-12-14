@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "name": "fastfetch",
+  "description": "Installs Fastfetch for your user and shows it",
+  "steps": [
+    {
+      "name": "Install",
+      "description": "Downloads the latest release",
+      "run": "./scripts/install.sh",
+      "progress": "(\\d+)\\.\\d%"
+    },
+    { "name": "Check", "run": "~/.local/bin/fastfetch --version" },
+    { "name": "Show", "description": "Your system at a glance", "run": "~/.local/bin/fastfetch --logo small" }
+  ]
+}

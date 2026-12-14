@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "name": "android-build",
+  "description": "Sync, build and upload an Android ROM",
+  "cwd": "~/android/lineage",
+  "env": { "USE_CCACHE": "1" },
+  "inputs": [
+    { "id": "DEVICE", "label": "Device", "type": "text", "default": "fire" },
+    { "id": "VARIANT", "label": "Variant", "type": "select", "options": ["userdebug", "user", "eng"], "default": "userdebug" },
+    { "id": "SYNC", "label": "Sync sources first", "type": "toggle", "default": true },
+    { "id": "UPLOAD", "label": "Upload when done", "type": "toggle", "default": false }
+  ],
+  "steps": [
+    {
+      "name": "Sync",
+      "description": "Downloads the sources with repo",
+      "run": "repo sync -c -j8 --no-tags",
+      "when": "SYNC",
+      "weight": 2,
+      "progress": "(\\d+)%",
+      "control": "Sources are ready. Clone or patch what you need, then continue."
+    },
+    {
+      "name": "Build",
+      "description": "Compiles the ROM",
+      "run": "source build/envsetup.sh && lunch \"lineage_$DEVICE-$VARIANT\" && mka bacon",
+      "weight": 10,
+      "progress": "\\[\\s*(\\d+)%"
+    },
+    { "name": "Artifacts", "description": "Finds the zip that was built", "run": "ls -lh \"out/target/product/$DEVICE\"/*.zip" },
+    {
+      "name": "Upload",
+      "description": "Sends the zip to your server",
+      "run": "echo \"Replace this with your upload command\" && exit 1",
+      "when": "UPLOAD"
+    }
+  ]
+}

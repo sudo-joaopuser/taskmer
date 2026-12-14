@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "name": "my-task",
+  "steps": [
+    { "name": "Hello", "run": "echo Hello from Taskmer" }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "name": "my-task",
+  "description": "What this task does",
+  "inputs": [
+    { "id": "MODE", "label": "Mode", "type": "select", "options": ["fast", "full"], "default": "fast" },
+    { "id": "CLEANUP", "label": "Clean up at the end", "type": "toggle", "default": true }
+  ],
+  "steps": [
+    { "name": "Prepare", "description": "Gets everything ready", "run": "echo \"Preparing in $MODE mode\"" },
+    {
+      "name": "Work",
+      "description": "The long part",
+      "run": "for i in $(seq 0 10 100); do echo \"[$i%] working\"; sleep 0.3; done",
+      "weight": 5,
+      "progress": "\\[(\\d+)%\\]"
+    },
+    { "name": "Clean up", "run": "echo Cleaning", "when": "CLEANUP" }
+  ],
+  "ui": {
+    "layout": {
+      "columns": [
+        { "widget": "logs" },
+        {
+          "width": 34,
+          "rows": [
+            { "widget": "steps" },
+            { "widget": "info", "height": 2, "items": { "Mode": "$MODE" } },
+            { "widget": "system", "height": 2 }
+          ]
+        }
+      ]
+    }
+  }
+}
